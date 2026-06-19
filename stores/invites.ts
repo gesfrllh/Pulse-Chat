@@ -1,9 +1,9 @@
 import { defineStore } from 'pinia'
-import type { User } from '~/types'
+import type { ContactResponse, User } from '~/types'
 import { contactApi } from '~/api/contact'
 
 export const useInvitesStore = defineStore('invites', () => {
-  const requests = ref<User[]>([])
+  const requests = ref<ContactResponse[]>([])
   const loading = ref(false)
   const error = ref<string | null>(null)
 
@@ -12,7 +12,6 @@ export const useInvitesStore = defineStore('invites', () => {
     error.value = null
     try {
       requests.value = await contactApi.getRequests()
-      console.log(requests.value)
     } catch (e: any) {
       error.value = e.message
     } finally {

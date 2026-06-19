@@ -1,10 +1,10 @@
 import { defineStore } from 'pinia'
-import type { ContactFilter, CircleType, User, PingUser } from '~/types'
+import type { ContactFilter, CircleType, User, PingUser, ContactResponse } from '~/types'
 import { contactApi } from '~/api/contact'
 
 export const useContactsStore = defineStore('contacts', () => {
   const filter = ref<ContactFilter>('ALL')
-  const connections = ref<User[]>([])
+  const connections = ref<ContactResponse[]>([])
   const loading = ref(false)
   const error = ref<string | null>(null)
 
@@ -24,6 +24,7 @@ export const useContactsStore = defineStore('contacts', () => {
     error.value = null
     try {
       connections.value = await contactApi.getConnections()
+      console.log(connections.value)
     } catch (e: any) {
       error.value = e.message
     } finally {
@@ -35,7 +36,7 @@ export const useContactsStore = defineStore('contacts', () => {
     return contacts.value.find(c => c.id === userId)
   }
 
-  function getConnection(userId: string): User | undefined {
+  function getConnection(userId: string): ContactResponse | undefined {
     return connections.value.find(c => c.contact.id === userId)
   }
 

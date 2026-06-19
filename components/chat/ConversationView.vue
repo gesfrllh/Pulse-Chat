@@ -6,6 +6,7 @@ import { usePulseChime } from '~/composables/usePulseChime'
 import { useShake } from '~/composables/useShake'
 import MessageBubble from './MessageBubble.vue'
 import PollCard from './PollCard.vue'
+import type { SendMessagePayload } from '~/types/types_claude'
 
 const props = defineProps<{
   showBack?: boolean
@@ -31,7 +32,7 @@ const expandedPreview = ref<string | null>(null)
 const roomSubtitle = computed(() => {
   const room = chat.activeRoom
   if (!room) return ''
-  return `${room.type} Room • ${room.circleType.replace('_', ' ')}`
+  return `${room.type}`
 })
 
 function scrollToBottom() {
@@ -51,7 +52,12 @@ function handleKeydown(e: KeyboardEvent) {
 
 function sendMessage() {
   if (!inputText.value.trim()) return
-  chat.sendTextMessage(inputText.value)
+  const payload: SendMessagePayload = {
+    content: inputText.value,
+    type: 'TEXT',
+    parentMsgId: ''
+  }
+  chat.sendTextMessage(payload)
   inputText.value = ''
 }
 

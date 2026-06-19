@@ -10,6 +10,10 @@ const emit = defineEmits<{
   (e: 'chat-started', roomId: string): void
 }>()
 
+const user = computed(() => (
+  contacts.connections.map((c) => c.contact)
+))
+
 onMounted(() => {
   contacts.fetchConnections()
 })
@@ -42,9 +46,9 @@ const filters: { id: ContactFilter; label: string }[] = [
     </div>
     <div class="flex-grow overflow-y-auto">
       <ContactListItem
-        v-for="user in contacts.filteredUsers"
-        :key="user.id"
-        :user="user"
+        v-for="(v, k) in user"
+        :key="k"
+        :user="v"
         @chat-started="(roomId) => emit('chat-started', roomId)"
       />
     </div>

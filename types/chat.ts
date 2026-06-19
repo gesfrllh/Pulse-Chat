@@ -7,11 +7,6 @@ export interface Message {
   createdAt: string
 }
 
-export interface SendMessagePayload {
-  text: string
-  roomId: string
-}
-
 export interface ChatRoom {
   id: string
   name: string

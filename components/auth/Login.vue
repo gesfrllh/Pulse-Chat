@@ -14,7 +14,10 @@
         <FormInput v-model="form.email as string" placeholder="Email or PIN" label="EMAIL OR 8-DIGIT PIN" icon="ph:push-pin-simple"/>
         <FormInput v-model="form.password" placeholder="Password" label="Password" type="password" icon="ph:lock" link="/forgot" link-text="Forgot ?"/>
         <div class="py-4">
-          <Button type="submit">{{loading ? 'Load....' : 'Sign in'}}</Button>
+          <Button type="submit">
+          <PulseAnimation v-if="loading" title="" subtitle=""/>
+            <span v-else >Sign in</span>
+          </Button>
         </div>
       </form>
       <div class="text-[10px] flex gap-2 items-center justify-center">
@@ -29,7 +32,8 @@ import PulseAnimation from '../PulseAnimation.vue';
 import GoogleButton from '../GoogleButton.vue';
 import FormInput from '../FormInput.vue';
 import Button from '../Button.vue';
-import type { LoginPayload } from '~/types/auth.js';
+import type { LoginPayload } from '~/types/types_claude/api-types.js';
+// import type { LoginPayload } from '~/types/auth.js';
 
 const {login, error, loading}= useAuth()
 

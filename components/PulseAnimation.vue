@@ -9,8 +9,8 @@
         <span class="animate-bar" style="height: 45%; animation-delay: 0.6s"></span>
       </div>
     </div>
-    <h1 class="text-2xl font-extrabold tracking-tight text-white">{{ title }}</h1>
-    <p class="text-[12px] text-slate-400 font-medium mt-1.5">{{ subtitle }}</p>
+    <h1 v-if="title !== ''" class="text-2xl font-extrabold tracking-tight text-white">{{ title }}</h1>
+    <p v-if="subtitle !== ''" class="text-[12px] text-slate-400 font-medium mt-1.5">{{ subtitle }}</p>
   </div>
 </template>
 

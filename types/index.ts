@@ -12,6 +12,10 @@ export interface User {
   type?: string,
 }
 
+export interface ContactResponse extends Omit<User, 'user'> {
+  contact: PingUser
+}
+
 export interface PingUser {
   id: string
   email: string
@@ -51,11 +55,19 @@ export interface ChatRoom {
   id: string
   name: string
   type: RoomType
-  circleType: CircleType
-  lastMessage: string,
-  message: string,
-  time: string
-  unread: number
+  circleType?: CircleType
+  avatarUrl?: string
+  createdAt: string
+  updateAt: string
+  members: ChatRoomMembers[]
+}
+
+export interface ChatRoomMembers {
+  id: string
+  roomId: string
+  userId: string
+  role: 'OWNER' | 'MEMBER'
+  user: PingUser
 }
 
 export interface PollOption {

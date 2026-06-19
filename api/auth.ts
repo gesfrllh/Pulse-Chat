@@ -1,5 +1,5 @@
 import { api } from '~/api/index'
-import type { User, LoginPayload, LoginResponse, RegisterPayload, RegisterResponse } from '~/types/auth'
+import type { ApiUser, LoginPayload, LoginResponse, RegisterPayload, RegisterResponse } from '~/types/types_claude'
 
 const mockUsers = [
   { username: 'ady', password: '123', displayName: 'Ady' },
@@ -26,5 +26,5 @@ export const authApi = {
     api.post<void>('/auth/logout'),
 
   getProfile: () =>
-    api.get<User>('/auth/profile'),
+    api.get<ApiUser>('/auth/profile'),
 }

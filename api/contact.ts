@@ -1,12 +1,12 @@
 import { api } from ".";
-import type { User, ConnectionRequest } from '~/types';
+import type { User, ConnectionRequest, ContactResponse } from '~/types';
 
 export const contactApi = {
   getConnections: () =>
-    api.get<User[]>('/connections'),
+    api.get<ContactResponse[]>('/connections'),
 
   getRequests: () =>
-    api.get<User[]>('/connections/requests'),
+    api.get<ContactResponse[]>('/connections/requests'),
 
   sendRequest: (pin: string) =>
     api.post<ConnectionRequest>('/connections/request', { pin }),

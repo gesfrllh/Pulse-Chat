@@ -1,8 +1,8 @@
-import type { User, RegisterPayload, LoginPayload } from '~/types/auth'
 import { authApi } from '~/api/auth'
+import type { ApiUser, LoginPayload, RegisterPayload } from '~/types/types_claude'
 
 export const useAuthStore = defineStore('auth', () => {
-  const user = ref<User | null>(null)
+  const user = ref<ApiUser | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
 
@@ -16,7 +16,7 @@ export const useAuthStore = defineStore('auth', () => {
       const res = await authApi.login(payload)
       user.value = res.user
 
-      const userCookie = useCookie('auth-user', { maxAge: 60 * 60 * 24 * 7 })
+      const userCookie = useCookie<ApiUser | null>('auth-user', { maxAge: 60 * 60 * 24 * 7 })
       userCookie.value = user.value
 
       const pin = useCookie('pin', { maxAge: 60 * 60 * 24 * 7 })
@@ -47,7 +47,7 @@ export const useAuthStore = defineStore('auth', () => {
       const res = await authApi.register(payload)
       user.value = res.user
 
-      const userCookie = useCookie('auth-user', { maxAge: 60 * 60 * 24 * 7 })
+      const userCookie = useCookie<ApiUser | null>('auth-user', { maxAge: 60 * 60 * 24 * 7 })
       userCookie.value = user.value
 
       const tokenCookie = useCookie('access-token', { maxAge: 60 * 60 * 24 * 7 })
@@ -81,7 +81,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function init() {
-    const cookie = useCookie<User | null>('auth-user')
+    const cookie = useCookie<ApiUser | null>('auth-user')
     if (cookie.value) {
       user.value = cookie.value
     }

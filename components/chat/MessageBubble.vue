@@ -3,6 +3,7 @@ import { computed, ref, nextTick } from 'vue'
 import type { ChatMessage } from '~/types'
 import { useContactsStore } from '~/stores/contacts'
 import { useChatStore } from '~/stores/chat'
+import { useAuthStore } from '~/stores/auth'
 
 const props = defineProps<{
   message: ChatMessage
@@ -10,12 +11,13 @@ const props = defineProps<{
 
 const contacts = useContactsStore()
 const chat = useChatStore()
+const auth = useAuthStore()
 
 const editing = ref(false)
 const editBuffer = ref('')
 const editInput = ref<HTMLInputElement>()
 
-const isSent = computed(() => props.message.senderId === 'current-user')
+const isSent = computed(() => props.message.senderId === auth.user?.id)
 
 const senderName = computed(() => {
   if (isSent.value) return 'You'
@@ -107,7 +109,7 @@ function onEditKeydown(e: KeyboardEvent) {
       <div>{{ message.text }}</div>
       <div class="flex items-center gap-1.5 mt-1.5 text-[9px] text-slate-400">
         <span>{{ message.time }}</span>
-        <span v-if="message.senderId === 'current-user'" class="inline-flex items-center">
+        <span v-if="isSent" class="inline-flex items-center">
           <VueIcon
             v-if="message.receipt === 'sent'"
             icon="ph-check"

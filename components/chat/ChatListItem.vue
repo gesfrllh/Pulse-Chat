@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { ChatRoom } from '~/types'
+import type { GetRoomDetailsResponse } from '~/types/types_claude'
 
 const props = defineProps<{
-  room: ChatRoom
+  room: GetRoomDetailsResponse & { lastMessage?: string; unread?: number; time?: string }
   active: boolean
 }>()
 
@@ -10,11 +10,7 @@ const emit = defineEmits<{
   (e: 'select', roomId: string): void
 }>()
 
-const borderIndicator = computed(() => {
-  if (props.room.circleType === 'INNER_CIRCLE') return 'bg-ping-purple shadow-sm'
-  if (props.room.circleType === 'CIRCLE') return 'bg-ping-blue shadow-sm'
-  return 'bg-slate-500'
-})
+const borderIndicator = 'bg-slate-500'
 </script>
 
 <template>

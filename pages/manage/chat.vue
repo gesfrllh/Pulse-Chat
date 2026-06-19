@@ -21,13 +21,13 @@ const activeTab = ref<TabName>('Chats')
 const conversationOpenMobile = ref(false)
 
 function changeTab(tab: TabName) {
-  console.log(tab)
   activeTab.value = tab
   conversationOpenMobile.value = false
 }
 
-function openConversation() {
+function openConversation(item: string) {
   conversationOpenMobile.value = true
+  chat.setActiveRoom(item)
   // On mobile, jump back to the Chats tab context for a conversation
   // started from Contacts.
   activeTab.value = 'Chats'

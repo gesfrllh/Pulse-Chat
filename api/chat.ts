@@ -1,33 +1,38 @@
 import { api } from '~/api/index'
-import type { ChatRoom, ChatMessage } from '~/types'
-import type { SendMessagePayload } from '~/types/chat'
+import type { ChatMessage } from '~/types'
+import type {
+  CreateRoomPayload,
+  CreateRoomResponse,
+  GetRoomDetailsResponse,
+  MessageWithDetails,
+  SendMessagePayload,
+  SendMessageResponse,
+} from '~/types/types_claude'
 
 export const chatApi = {
   getRooms: () =>
-    api.get<ChatRoom[]>('/rooms'),
+    api.get<GetRoomDetailsResponse[]>('/rooms'),
 
   getMessages: (roomId: string) =>
-    api.get<ChatMessage[]>(`/chat/rooms/${roomId}/messages`),
+    api.get<MessageWithDetails[]>(`/chat/rooms/${roomId}/messages`),
+
+  readMessage: (messageId: string) =>
+    api.get(`/chat/messages/${messageId}/read`),
 
   getMessagesId: (messagesId: string) =>
-    api.get<ChatMessage[]>(`/chat/messages/${messagesId}`),
+    api.get<MessageWithDetails[]>(`/chat/messages/${messagesId}`),
 
   editMessage: (messageId: string, text: string) =>
-    api.put<ChatMessage>(`/chat/messages/${messageId}`, { text }),
+    api.put<MessageWithDetails>(`/chat/messages/${messageId}`, { text }),
 
-  sendMessage: (roomId: string, text: string) =>
-    api.post<ChatMessage>('/chat/messages', { roomId, text } as SendMessagePayload),
+  sendMessage: (payload: SendMessagePayload, roomsId: string) =>
+    api.post<SendMessageResponse>(`/chat/rooms/${roomsId}/messages`, payload),
 
   sendImageMessage: (roomId: string, image: string) =>
-    api.post<ChatMessage>('/chat/messages', { roomId, image }),
+    api.post<SendMessageResponse>('/chat/messages', { roomId, image }),
 
-  createRoom: (payload: {
-    name: string
-    description?: string
-    type: 'PUBLIC' | 'PRIVATE'
-    userIds: string[]
-  }) =>
-    api.post<ChatRoom>('/rooms', payload),
+  createRoom: (payload: CreateRoomPayload) =>
+    api.post<CreateRoomResponse>('/rooms', payload),
 
   deleteMessage: (messageId: string) =>
     api.delete<void>(`/chat/messages/${messageId}`),

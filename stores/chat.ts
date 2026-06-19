@@ -1,13 +1,64 @@
 import { defineStore } from 'pinia'
-import type { ChatMessage, ChatRoom, Poll, ReplyTo } from '~/types'
+import type { ChatMessage, ReplyTo } from '~/types'
 import { chatApi } from '~/api/chat'
+import { useAuthStore } from '~/stores/auth'
+import Pusher from 'pusher-js'
+import {
+  type GetRoomDetailsResponse,
+  type SendMessagePayload,
+  type SendMessageResponse,
+  type MessageWithDetails,
+} from '~/types/types_claude'
+
+type ApiMessage = SendMessageResponse | MessageWithDetails
+
+function mapApiMessage(msg: ApiMessage): ChatMessage {
+  return {
+    id: msg.id,
+    senderId: msg.senderId,
+    text: msg.content,
+    time: msg.createdAt,
+    receipt: 'delivered',
+  }
+}
+
+let pusher: Pusher | null = null
+
+function getPusher() {
+  if (typeof window === 'undefined') return null
+  if (pusher) return pusher
+
+  const config = useRuntimeConfig()
+  const token = useCookie('access-token')
+
+  pusher = new Pusher(config.public.pusherKey, {
+    cluster: config.public.pusherCluster,
+    forceTLS: true,
+    authEndpoint: `${config.public.apiBase}/chat/pusher/auth`,
+    auth: {
+      headers: {
+        Authorization: `Bearer ${token.value}`,
+      },
+    },
+  })
+
+  pusher.connection.bind('connected', () => {
+    console.log('[PUSHER] Connected')
+  })
+  pusher.connection.bind('disconnected', () => {
+    console.log('[PUSHER] Disconnected')
+  })
+  pusher.connection.bind('error', (err: any) => {
+    console.error('[PUSHER] Error', err)
+  })
+
+  return pusher
+}
 
 export const useChatStore = defineStore('chat', () => {
-  const rooms = ref<ChatRoom[]>([])
+  const rooms = ref<GetRoomDetailsResponse[]>([])
   const messages = ref<Record<string, ChatMessage[]>>({})
-  const polls = ref<Record<string, Poll>>({})
-
-  const activeRoomId = ref<string | null>(null)
+  const activeRoomId = ref<string>('')
   const isTyping = ref(false)
   const replyToMessage = ref<ReplyTo | null>(null)
 
@@ -15,83 +66,79 @@ export const useChatStore = defineStore('chat', () => {
   const error = ref<string | null>(null)
 
   const activeRoom = computed(() =>
-    rooms.value.find(room => room.id === activeRoomId.value)
+    rooms.value.find(room => room.id === activeRoomId.value),
   )
 
   const activeMessages = computed(() => {
     if (!activeRoomId.value) return []
-    return messages.value[activeRoomId.value] || []
+    const msgs = messages.value[activeRoomId.value] || []
+    return [...msgs].sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime())
   })
 
-  const activePoll = computed(() => {
-    if (!activeRoomId.value) return undefined
-    return polls.value[activeRoomId.value]
-  })
+  let channel: Pusher.Channel | null = null
 
-  // --- Pusher integration ---
-  const { bind: pusherBind, unsubscribe: pusherUnsubscribe } = usePusher()
+  function subscribeRoom(roomId: string) {
+    const p = getPusher()
+    if (!p) return
 
-  watch(activeRoomId, (newId, oldId) => {
-    if (oldId) {
-      pusherUnsubscribe(`chat-room.${oldId}`)
+    if (channel) {
+      channel.unbind_all()
+      p.unsubscribe(channel.name)
+      channel = null
     }
-    if (newId) {
-      pusherBind(`chat-room.${newId}`, 'App\\Events\\MessageSent', (data: any) => {
-        const roomId = activeRoomId.value
-        console.log('onPusher', roomId)
-        if (!roomId || !data?.message) return
-        if (!messages.value[roomId]) {
-          messages.value[roomId] = []
-        }
-        const exists = messages.value[roomId].some(m => m.id === data.message.id)
-        if (!exists) {
-          messages.value[roomId].push({
-            id: data.message.id,
-            senderId: data.message.sender_id,
-            text: data.message.text,
-            time: data.message.created_at ?? data.message.time,
-            receipt: 'delivered',
-            image: data.message.image,
-          })
-        }
-      })
 
-      pusherBind(`chat-room.${newId}`, 'App\\Events\\UserTyping', (data: any) => {
-        isTyping.value = data?.typing ?? false
-      })
-    }
-  })
+    const chName = `private-chat-room.${roomId}`
 
-  async function initializeChatWithContact(
-    userId: string,
-    displayName: string
-  ) {
-    const room = await chatApi.createRoom({
-      name: displayName,
-      type: 'PRIVATE',
-      userIds: [userId],
+    channel = p.subscribe(chName)
+
+    channel.bind('App\\Events\\MessageSent', (data: any) => {
+      console.log('[PUSHER] MessageSent event', data)
+      const msg = data.message ?? data
+      const auth = useAuthStore()
+      if (msg.senderId === auth.user?.id || msg.sender_id === auth.user?.id) return
+
+      if (!messages.value[roomId]) {
+        messages.value[roomId] = []
+      }
+      const exists = messages.value[roomId].some(m => m.id === msg.id)
+      if (!exists) {
+        messages.value[roomId].push({
+          id: msg.id,
+          senderId: msg.senderId ?? msg.sender_id,
+          text: msg.text ?? msg.content,
+          time: msg.createdAt ?? msg.created_at ?? msg.time,
+          receipt: 'delivered',
+        })
+        markAsRead(msg.id, roomId)
+      }
     })
 
-    rooms.value.unshift(room)
-
-    activeRoomId.value = room.id
-
-    messages.value[room.id] = []
-
-    return room.id
+    channel.bind('pusher:subscription_succeeded', () => {
+      console.log('[PUSHER] Subscribed to', chName)
+    })
+    channel.bind('pusher:subscription_error', (err: any) => {
+      console.error('[PUSHER] Subscription failed', chName, err)
+    })
   }
 
-  function addIncomingMessage(roomId: string, msg: ChatMessage) {
-    if (!messages.value[roomId]) {
-      messages.value[roomId] = []
-    }
-    const exists = messages.value[roomId].some(m => m.id === msg.id)
-    if (!exists) {
-      messages.value[roomId].push(msg)
+  function unsubscribeRoom() {
+    if (channel) {
+      const p = getPusher()
+      if (p) {
+        channel.unbind_all()
+        p.unsubscribe(channel.name)
+      }
+      channel = null
     }
   }
 
-  // --- API methods ---
+  watch(activeRoomId, (newId, oldId) => {
+    unsubscribeRoom()
+    if (newId) {
+      subscribeRoom(newId)
+    }
+  })
+
   async function getRooms() {
     loading.value = true
     try {
@@ -108,8 +155,7 @@ export const useChatStore = defineStore('chat', () => {
     try {
       const msgs = await chatApi.getMessages(roomId)
       activeRoomId.value = roomId
-      console.log(activeRoomId.value)
-      messages.value[roomId] = msgs
+      messages.value[roomId] = msgs.map(mapApiMessage).sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime())
     } catch (e: any) {
       error.value = e.message
     } finally {
@@ -117,10 +163,16 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  async function sendMessage(roomId: string, text: string) {
+  async function sendMessage(payload: SendMessagePayload) {
     try {
-      const message = await chatApi.sendMessage(roomId, text)
-      addIncomingMessage(roomId, message)
+      const message = await chatApi.sendMessage(payload, activeRoomId.value)
+      const roomId = activeRoomId.value
+      if (!roomId) return
+
+      if (!messages.value[roomId]) {
+        messages.value[roomId] = []
+      }
+      messages.value[roomId].push(mapApiMessage(message))
     } catch (e: any) {
       error.value = e.message
     }
@@ -141,34 +193,39 @@ export const useChatStore = defineStore('chat', () => {
     activeRoomId.value = roomId
   }
 
-  // --- Convenience methods (used by components) ---
+  function markAsRead(messageId: string, roomId: string) {
+    const roomMessages = messages.value[roomId]
+    if (!roomMessages) return
+    const msg = roomMessages.find(m => m.id === messageId)
+    if (msg) {
+        msg.receipt = 'read'
+    }
+  }
+
   function openConversation(roomId: string) {
-    console.log(roomId)
     activeRoomId.value = roomId
     replyToMessage.value = null
     getRoom(roomId)
   }
 
-  function sendTextMessage(text: string) {
-    if (!activeRoomId.value || !text.trim()) return
-    sendMessage(activeRoomId.value, text)
-  }
-
-  async function sendImageMessage(image: string) {
+  function sendTextMessage(payload: SendMessagePayload) {
     if (!activeRoomId.value) return
-    try {
-      const msg = await chatApi.sendImageMessage(activeRoomId.value, image)
-      addIncomingMessage(activeRoomId.value, msg)
-    } catch (e: any) {
-      error.value = e.message
-    }
+    sendMessage(payload)
   }
 
   async function sendPulseAlert(onSent?: () => void) {
     if (!activeRoomId.value) return
     try {
-      const msg = await chatApi.sendMessage(activeRoomId.value, '🚨 [Pulse Alert] ')
-      addIncomingMessage(activeRoomId.value, msg)
+      const msg = await chatApi.sendMessage(
+        { content: '🚨 [Pulse Alert] ', type: 'TEXT', parentMsgId: null },
+        activeRoomId.value,
+      )
+      const roomId = activeRoomId.value
+      if (!roomId) return
+      if (!messages.value[roomId]) {
+        messages.value[roomId] = []
+      }
+      messages.value[roomId].push(mapApiMessage(msg))
       onSent?.()
     } catch (e: any) {
       error.value = e.message
@@ -183,9 +240,10 @@ export const useChatStore = defineStore('chat', () => {
     if (!activeRoomId.value) return
     try {
       const updated = await chatApi.editMessage(messageId, text)
-      const idx = messages.value[activeRoomId.value]?.findIndex(m => m.id === messageId)
+      const rid = activeRoomId.value
+      const idx = messages.value[rid]?.findIndex(m => m.id === messageId)
       if (idx !== undefined && idx > -1) {
-        messages.value[activeRoomId.value][idx] = updated
+        messages.value[rid][idx] = mapApiMessage(updated)
       }
     } catch (e: any) {
       error.value = e.message
@@ -195,24 +253,20 @@ export const useChatStore = defineStore('chat', () => {
   return {
     rooms,
     messages,
-    polls,
     activeRoomId,
     activeRoom,
     activeMessages,
-    activePoll,
     isTyping,
     replyToMessage,
     loading,
     error,
     getRooms,
     getRoom,
-    initializeChatWithContact,
     sendMessage,
     deleteMessage,
     setActiveRoom,
     openConversation,
     sendTextMessage,
-    sendImageMessage,
     sendPulseAlert,
     setReplyTo,
     editMessage,
